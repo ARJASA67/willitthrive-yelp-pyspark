@@ -1,0 +1,740 @@
+# ============================================================
+# YELP DATASET — ANÁLISIS CON PYSPARK
+# Datos Masivos | Arturo Jaramillo Salmerón
+# ============================================================
+
+# ── CARGA DE DATOS ────────────────────────────────────────────
+
+from google.colab import drive
+drive.mount("/content/drive")
+
+BASE        = "/content/drive/MyDrive/Proyectos_DM/"
+BIZ_PATH    = BASE + "yelp_academic_dataset_business.json"
+REV_PATH    = BASE + "yelp_academic_dataset_review.json"
+USER_PATH   = BASE + "yelp_academic_dataset_user.json"
+CHK_PATH    = BASE + "yelp_academic_dataset_checkin.json"
+TIP_PATH    = BASE + "yelp_academic_dataset_tip.json"
+PARQUET_OUT = BASE + "master.parquet"
+MODEL_OUT   = BASE + "rf_model"
+print("Rutas configuradas OK")
+
+print("Cargando archivos JSON...")
+df_business = spark.read.json(BIZ_PATH)
+df_review   = spark.read.json(REV_PATH)
+df_user     = spark.read.json(USER_PATH)
+df_checkin  = spark.read.json(CHK_PATH)
+df_tip      = spark.read.json(TIP_PATH)
+print(f"business : {df_business.count():>10,}")
+print(f"review   : {df_review.count():>10,}  <- imposible en Pandas")
+print(f"user     : {df_user.count():>10,}  <- imposible en Pandas")
+print(f"checkin  : {df_checkin.count():>10,}")
+print(f"tip      : {df_tip.count():>10,}")
+
+# ── ETL — LIMPIEZA DE BUSINESS.JSON ──────────────────────────
+
+df_biz = df_business.select(
+    "business_id", "name", "city", "state",
+    "stars", "review_count", "is_open", "categories",
+    F.col("attributes.RestaurantsTakeOut").alias("takeout"),
+    F.col("attributes.WiFi").alias("wifi"),
+    F.col("attributes.RestaurantsDelivery").alias("delivery"),
+    F.col("attributes.RestaurantsPriceRange2").alias("price_range"),
+).filter(
+    F.col("business_id").isNotNull() &
+    F.col("stars").isNotNull() &
+    F.col("review_count").isNotNull()
+).withColumn(
+    "main_category",
+    F.trim(F.split(F.col("categories"), ",")[0])
+).withColumn(
+    "is_open", F.col("is_open").cast(IntegerType())
+)
+
+# ── ETL — LIMPIEZA DE REVIEW.JSON ────────────────────────────
+
+df_rev = df_review.select(
+    "review_id", "user_id", "business_id",
+    "stars", "useful", "funny", "cool",
+    F.to_date(F.substring("date", 1, 10), "yyyy-MM-dd").alias("review_date"),
+    "text"
+).filter(F.col("business_id").isNotNull() & F.col("stars").isNotNull())
+
+df_chk_agg = df_checkin.withColumn(
+    "total_checkins", F.size(F.split(F.col("date"), ","))
+).select("business_id", "total_checkins")
+
+df_tip_agg = df_tip.groupBy("business_id").agg(
+    F.count("*").alias("total_tips"),
+    F.sum("compliment_count").alias("total_tip_compliments")
+)
+
+rev_agg = df_rev.groupBy("business_id").agg(
+    F.count("*").alias("review_count_actual"),
+    F.round(F.avg("stars"), 3).alias("avg_review_stars"),
+    F.round(F.stddev("stars"), 3).alias("std_review_stars"),
+    F.sum("useful").alias("total_useful"),
+    F.sum("funny").alias("total_funny"),
+    F.sum("cool").alias("total_cool"),
+    F.round(F.avg("useful"), 2).alias("avg_useful_per_review"),
+    F.min("review_date").cast("string").alias("first_review"),
+    F.max("review_date").cast("string").alias("last_review")
+)
+
+# ── JOIN MAESTRO ──────────────────────────────────────────────
+
+df_master = df_biz \
+    .join(rev_agg,    on="business_id", how="left") \
+    .join(df_chk_agg, on="business_id", how="left") \
+    .join(df_tip_agg, on="business_id", how="left") \
+    .fillna({
+        "total_checkins": 0, "total_tips": 0,
+        "total_tip_compliments": 0, "total_useful": 0,
+        "avg_useful_per_review": 0.0, "std_review_stars": 0.0
+    }) \
+    .withColumn(
+        "engagement_score",
+        F.round(
+            (F.col("total_useful") + F.col("total_checkins") + F.col("total_tips")) /
+            F.greatest(F.col("review_count"), F.lit(1)), 2
+        )
+    )
+print(f"Dataset maestro: {df_master.count():,} filas")
+print(f"Columnas: {df_master.columns}")
+df_master.write.mode("overwrite").parquet(PARQUET_OUT)
+
+# ── MACRO-CATEGORÍAS ─────────────────────────────────────────
+
+def map_category(cat):
+    food_restaurants = [
+        "American (New)", "American (Traditional)", "Mexican", "Italian", "Pizza", "Burgers",
+        "Sushi Bars", "Fast Food", "Food Trucks", "Cafes", "Diners", "Bakeries", "Delis",
+        "Desserts", "Seafood", "Thai", "Chinese", "Japanese", "Vietnamese", "Indian", "Greek",
+        "French", "Spanish", "Korean", "Mediterranean", "Middle Eastern", "Brazilian", "Cuban",
+        "Caribbean", "Filipino", "Indonesian", "Malaysian", "Pakistani", "Peruvian", "Turkish",
+        "Lebanese", "Moroccan", "Ethiopian", "African", "Afghan", "Armenian", "Australian",
+        "Asian Fusion", "Restaurants", "Food", "Gastropubs", "Bistros", "Brasseries",
+        "Cajun/Creole", "Fast Food", "Breakfast & Brunch", "Vegan", "Vegetarian",
+        "Sandwiches", "Salad", "Soup", "Burgers", "Pizza", "Steakhouses", "Seafood",
+        "Sushi Bars", "Bakeries", "Ice Cream & Frozen Yogurt", "Juice Bars & Smoothies"
+    ]
+    bars_nightlife = [
+        "Bars", "Nightlife", "Cocktail Bars", "Beer Bar", "Wine Bars", "Dive Bars",
+        "Sports Bars", "Dance Clubs", "Gay Bars", "Hookah Bars", "Brewpubs", "Tiki Bars",
+        "Breweries", "Beer Gardens", "Wineries", "Cideries", "Distilleries",
+        "Pubs", "Lounges", "Music Venues", "Comedy Clubs"
+    ]
+    health_medical = [
+        "Doctors", "Dentists", "Hospitals", "Urgent Care", "Chiropractors",
+        "Physical Therapy", "Optometrists", "Dermatologists", "Pharmacy",
+        "Medical Centers", "Family Practice", "Internal Medicine", "Pediatricians",
+        "Health & Medical", "Acupuncture", "Alternative Medicine"
+    ]
+    beauty_spas = [
+        "Hair Salons", "Nail Salons", "Day Spas", "Massage", "Skin Care", "Waxing",
+        "Tattoo", "Barbers", "Estheticians", "Makeup Artists", "Beauty & Spas",
+        "Blow Dry/Out Services", "Eyelash Service", "Hair Removal", "Tanning"
+    ]
+    shopping_retail = [
+        "Grocery", "Department Stores", "Shoe Stores", "Gift Shops", "Jewelry",
+        "Bookstores", "Toy Stores", "Convenience Stores", "Shopping", "Shopping Centers",
+        "Accessories", "Antiques", "Electronics", "Fashion", "Furniture Stores",
+        "Hardware Stores", "Home Decor", "Sporting Goods", "Thrift Stores"
+    ]
+    home_services = [
+        "Plumbing", "Electricians", "HVAC", "Contractors", "Landscaping",
+        "Home Cleaning", "Roofing", "Movers", "Painters", "Handyman",
+        "Home Services", "Carpet Cleaning", "Flooring", "Landscaping"
+    ]
+    automotive = [
+        "Auto Repair", "Car Dealers", "Car Wash", "Tires", "Body Shops",
+        "Oil Change Stations", "Towing", "Auto Parts & Supplies", "Automotive",
+        "Auto Detailing", "Car Rental", "Motorcycle Dealers", "Motorcycle Repair"
+    ]
+    fitness_sports = [
+        "Gyms", "Yoga", "Pilates", "Martial Arts", "Boxing", "Cycling Classes",
+        "Boot Camps", "Swimming", "Tennis", "Golf", "Fitness & Instruction", "Active Life"
+    ]
+    arts_entertainment = [
+        "Museums", "Cinemas", "Arcades", "Escape Games", "Casinos", "Bowling",
+        "Theaters", "Arts & Entertainment", "Amusement Parks", "Art Galleries",
+        "Comedy Clubs", "Karaoke", "Jazz & Blues"
+    ]
+    hotels_travel = [
+        "Hotels", "Hostels", "Bed & Breakfast", "Resorts", "Travel Agents",
+        "Car Rental", "Airlines", "Airports", "Vacation Rentals", "Hotels & Travel"
+    ]
+    education = [
+        "Colleges & Universities", "Preschools", "Elementary Schools",
+        "Private Schools", "Vocational & Technical School", "Education",
+        "Tutoring Centers", "Language Schools"
+    ]
+    professional_services = [
+        "Lawyers", "Accountants", "Financial Advising", "Insurance", "Real Estate",
+        "Marketing", "IT Services & Computer Repair", "Professional Services",
+        "Business Consulting", "Employment Agencies"
+    ]
+    pets = [
+        "Veterinarians", "Pet Groomers", "Pet Stores", "Dog Walkers",
+        "Pet Boarding", "Pet Training", "Pets"
+    ]
+    food_drink_stores = [
+        "Specialty Food", "Wine & Spirits", "Butcher", "Seafood Markets",
+        "Health Markets", "Candy Stores", "Coffee Roasteries", "Farmers Market"
+    ]
+    return (food_restaurants, bars_nightlife, health_medical, beauty_spas,
+            shopping_retail, home_services, automotive, fitness_sports,
+            arts_entertainment, hotels_travel, education, professional_services,
+            pets, food_drink_stores)
+
+food_restaurants, bars_nightlife, health_medical, beauty_spas, \
+shopping_retail, home_services, automotive, fitness_sports, \
+arts_entertainment, hotels_travel, education, professional_services, \
+pets, food_drink_stores = map_category(None)
+
+df_biz = df_biz.withColumn(
+    "macro_category",
+    F.when(F.col("main_category").isin(food_restaurants),      "Food & Restaurants")
+     .when(F.col("main_category").isin(bars_nightlife),        "Bars & Nightlife")
+     .when(F.col("main_category").isin(health_medical),        "Health & Medical")
+     .when(F.col("main_category").isin(beauty_spas),           "Beauty & Spas")
+     .when(F.col("main_category").isin(shopping_retail),       "Shopping & Retail")
+     .when(F.col("main_category").isin(home_services),         "Home Services")
+     .when(F.col("main_category").isin(automotive),            "Automotive")
+     .when(F.col("main_category").isin(fitness_sports),        "Fitness & Sports")
+     .when(F.col("main_category").isin(arts_entertainment),    "Arts & Entertainment")
+     .when(F.col("main_category").isin(hotels_travel),         "Hotels & Travel")
+     .when(F.col("main_category").isin(education),             "Education")
+     .when(F.col("main_category").isin(professional_services), "Professional Services")
+     .when(F.col("main_category").isin(pets),                  "Pets")
+     .when(F.col("main_category").isin(food_drink_stores),     "Food & Drink Stores")
+     .otherwise("Other")
+)
+
+# ── ANÁLISIS EXPLORATORIO ─────────────────────────────────────
+
+df_rev = df_rev.withColumn(
+    "tipo_resena",
+    F.when(F.col("stars") >= 3.5, "Buena").otherwise("Mala")
+)
+
+df_rev_cat = df_rev.join(
+    df_biz.select("business_id", "macro_category"),
+    on="business_id", how="left"
+)
+
+# Reseñas buenas/malas por macro-categoría
+df_rev_cat.groupBy("macro_category", "tipo_resena").agg(
+    F.count("*").alias("cantidad")
+).groupBy("macro_category").pivot("tipo_resena", ["Buena", "Mala"]).agg(
+    F.sum("cantidad")
+).withColumn("total", F.col("Buena") + F.col("Mala")) \
+ .withColumn("pct_buenas", F.round(F.col("Buena") / F.col("total") * 100, 1)) \
+ .withColumn("pct_malas",  F.round(F.col("Mala")  / F.col("total") * 100, 1)) \
+ .orderBy("pct_buenas", ascending=False).show(20, truncate=False)
+
+# Proporción de reseñas malas por negocio
+rev_malas = df_rev_cat.groupBy("business_id").agg(
+    F.count("*").alias("total_resenas"),
+    F.sum(F.when(F.col("tipo_resena") == "Mala",  1).otherwise(0)).alias("resenas_malas"),
+    F.sum(F.when(F.col("tipo_resena") == "Buena", 1).otherwise(0)).alias("resenas_buenas")
+).withColumn(
+    "pct_malas", F.round(F.col("resenas_malas") / F.col("total_resenas") * 100, 1)
+).withColumn(
+    "predomina_malas",
+    F.when(F.col("pct_malas") > 50, "Mayoría Malas").otherwise("Mayoría Buenas")
+)
+
+df_rev_open = rev_malas.join(
+    df_biz.select("business_id", "is_open"), on="business_id", how="left"
+).withColumn("estado", F.when(F.col("is_open") == 1, "Abierto").otherwise("Cerrado"))
+
+print("RELACIÓN: RESEÑAS MALAS vs ESTADO DEL NEGOCIO")
+df_rev_open.groupBy("predomina_malas", "estado").agg(
+    F.count("*").alias("cantidad")
+).groupBy("predomina_malas").pivot("estado", ["Abierto", "Cerrado"]).agg(
+    F.sum("cantidad")
+).withColumn("total", F.col("Abierto") + F.col("Cerrado")) \
+ .withColumn("pct_abiertos", F.round(F.col("Abierto") / F.col("total") * 100, 1)) \
+ .orderBy("predomina_malas").show(truncate=False)
+
+# Correlaciones con is_open
+cols_corr = ["stars", "review_count", "total_checkins",
+             "total_tips", "total_useful", "engagement_score"]
+print("Correlacion con is_open:")
+for col in cols_corr:
+    r = df_master.stat.corr(col, "is_open")
+    bar = "█" * int(abs(r) * 40)
+    print(f"  {col:<25}: {r:+.4f}  {bar}")
+
+# ── DASHBOARD ESTÁTICO (MATPLOTLIB) ──────────────────────────
+
+import matplotlib.pyplot as plt
+
+G = "#639922"; R = "#E24B4A"; B = "#378ADD"
+
+status_pd = df_biz.groupBy("is_open").agg(
+    F.count("*").alias("count"),
+    F.round(F.avg("stars"), 2).alias("avg_stars")
+).withColumn("status", F.when(F.col("is_open") == 1, "Abierto").otherwise("Cerrado")
+).orderBy("is_open", ascending=False).toPandas()
+
+city_pd = df_biz.groupBy("city", "state").agg(
+    F.count("*").alias("total"), F.sum("is_open").alias("abiertos"),
+    F.round(F.avg("stars"), 2).alias("avg_rating")
+).withColumn("tasa_exito", F.round(F.col("abiertos") / F.col("total") * 100, 1)
+).filter(F.col("total") >= 200).orderBy("total", ascending=False).limit(20).toPandas()
+
+temporal_pd = df_review \
+    .withColumn("year", F.year(F.to_date(F.substring("date", 1, 10), "yyyy-MM-dd"))) \
+    .groupBy("year").agg(F.count("*").alias("total_reviews")) \
+    .filter(F.col("year").between(2005, 2022)).orderBy("year").toPandas()
+
+fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+fig.suptitle("Yelp Dataset — Análisis de Éxito y Fracaso de Negocios",
+             fontsize=15, fontweight="bold")
+
+sizes = status_pd.sort_values("is_open", ascending=False)["count"].values
+axes[0, 0].pie(sizes, labels=["Abiertos", "Cerrados"], colors=[G, R],
+               autopct="%1.1f%%", startangle=90, wedgeprops=dict(width=0.5))
+axes[0, 0].set_title("Distribución global", fontweight="bold")
+
+vals = status_pd.sort_values("is_open", ascending=False)["avg_stars"].values
+axes[0, 1].bar(["Abiertos", "Cerrados"], vals, color=[G, R], width=0.4)
+axes[0, 1].set_ylim(3.0, 4.3)
+axes[0, 1].set_title("Rating promedio", fontweight="bold")
+
+top = city_pd.nlargest(10, "total")
+axes[0, 2].barh(top["city"], top["tasa_exito"],
+                color=[G if t >= 70 else R for t in top["tasa_exito"]])
+axes[0, 2].axvline(x=70, color="gray", linestyle="--", alpha=0.6)
+axes[0, 2].set_title("Tasa de éxito por ciudad (%)", fontweight="bold")
+
+axes[1, 0].fill_between(temporal_pd["year"], temporal_pd["total_reviews"],
+                        color=B, alpha=0.25)
+axes[1, 0].plot(temporal_pd["year"], temporal_pd["total_reviews"],
+                color=B, linewidth=2, marker="o", markersize=4)
+axes[1, 0].set_title("Evolución de reseñas por año", fontweight="bold")
+
+rating_pd = df_biz.groupBy("is_open", "stars").count().orderBy("is_open", "stars").toPandas()
+open_r   = rating_pd[rating_pd["is_open"] == 1]
+closed_r = rating_pd[rating_pd["is_open"] == 0]
+axes[1, 1].bar(open_r["stars"]   - 0.15, open_r["count"],   width=0.3,
+               label="Abiertos", color=G, alpha=0.85)
+axes[1, 1].bar(closed_r["stars"] + 0.15, closed_r["count"], width=0.3,
+               label="Cerrados", color=R, alpha=0.85)
+axes[1, 1].set_title("Distribución de ratings", fontweight="bold")
+axes[1, 1].legend()
+
+cat_pd = df_biz.groupBy("macro_category").agg(
+    F.count("*").alias("total"), F.sum("is_open").alias("abiertos")
+).withColumn("tasa_exito", F.round(F.col("abiertos") / F.col("total") * 100, 1)
+).orderBy("tasa_exito", ascending=False).toPandas()
+fracaso = cat_pd.nsmallest(10, "tasa_exito")
+axes[1, 2].barh(fracaso["macro_category"], fracaso["tasa_exito"],
+                color=[G if t >= 65 else R for t in fracaso["tasa_exito"]])
+axes[1, 2].set_title("Categorías con mayor fracaso", fontweight="bold")
+
+plt.tight_layout()
+plt.savefig("/content/yelp_dashboard.png", dpi=150, bbox_inches="tight")
+plt.show()
+print("Dashboard guardado en /content/yelp_dashboard.png")
+
+# ── DASHBOARD INTERACTIVO (FOLIUM) ────────────────────────────
+
+!pip install folium -q
+import folium
+from folium.plugins import HeatMap
+import requests
+
+city_coords = df_business.groupBy("city", "state").agg(
+    F.avg("latitude").alias("lat"),
+    F.avg("longitude").alias("lon"),
+    F.count("*").alias("total_negocios"),
+    F.sum("is_open").alias("abiertos")
+).withColumn(
+    "tasa_exito", F.round(F.col("abiertos") / F.col("total_negocios") * 100, 1)
+).filter(F.col("total_negocios") >= 50).toPandas().dropna(subset=["lat", "lon"])
+
+# Mapa 1 — HeatMap distribución de negocios por ciudad
+mapa1 = folium.Map(location=[37.5, -96.0], zoom_start=4, tiles="CartoDB positron")
+HeatMap(
+    [[r["lat"], r["lon"], r["total_negocios"]] for _, r in city_coords.iterrows()],
+    radius=20, blur=15, min_opacity=0.4
+).add_to(mapa1)
+mapa1.save("/content/mapa1_distribucion.html")
+print("Mapa 1 guardado")
+
+# Mapa 2 — Tasa de éxito por ciudad (círculos coloreados)
+mapa2 = folium.Map(location=[37.5, -96.0], zoom_start=4, tiles="CartoDB positron")
+for _, row in city_coords.iterrows():
+    color = "#639922" if row["tasa_exito"] >= 70 else \
+            "#EF9F27" if row["tasa_exito"] >= 55 else "#E24B4A"
+    folium.CircleMarker(
+        location=[row["lat"], row["lon"]],
+        radius=max(4, row["total_negocios"] / 500),
+        color=color, fill=True, fill_color=color, fill_opacity=0.7,
+        popup=folium.Popup(
+            f"<b>{row['city']}, {row['state']}</b><br>"
+            f"Negocios: {int(row['total_negocios']):,}<br>"
+            f"Tasa exito: {row['tasa_exito']}%", max_width=200),
+        tooltip=f"{row['city']}: {row['tasa_exito']}% exito"
+    ).add_to(mapa2)
+mapa2.save("/content/mapa2_tasa_exito.html")
+print("Mapa 2 guardado")
+
+# Mapas choropleth por estado (requiere GeoJSON de EE.UU.)
+url_geojson = "https://raw.githubusercontent.com/python-visualization/folium/master/examples/data/us-states.json"
+geojson_states = requests.get(url_geojson).json()
+
+state_coords = df_business.groupBy("state").agg(
+    F.avg("latitude").alias("lat"), F.avg("longitude").alias("lon"),
+    F.count("*").alias("total_negocios"), F.sum("is_open").alias("abiertos")
+).withColumn(
+    "tasa_exito", F.round(F.col("abiertos") / F.col("total_negocios") * 100, 1)
+).toPandas().dropna(subset=["lat", "lon"])
+
+# Mapa 4 — Distribución de negocios por estado (Choropleth)
+mapa4 = folium.Map(location=[37.5, -96.0], zoom_start=4, tiles="CartoDB positron")
+folium.Choropleth(
+    geo_data=geojson_states, data=state_coords,
+    columns=["state", "total_negocios"], key_on="feature.id",
+    fill_color="YlOrRd", fill_opacity=0.7, line_opacity=0.4,
+    legend_name="Total de negocios por estado", nan_fill_color="lightgray"
+).add_to(mapa4)
+mapa4.save("/content/mapa4_distribucion_estado.html")
+
+# Mapa 5 — Tasa de éxito por estado (Choropleth)
+mapa5 = folium.Map(location=[37.5, -96.0], zoom_start=4, tiles="CartoDB positron")
+folium.Choropleth(
+    geo_data=geojson_states, data=state_coords,
+    columns=["state", "tasa_exito"], key_on="feature.id",
+    fill_color="RdYlGn", fill_opacity=0.7, line_opacity=0.4,
+    legend_name="Tasa de éxito (% negocios abiertos)", nan_fill_color="lightgray"
+).add_to(mapa5)
+mapa5.save("/content/mapa5_tasa_exito_estado.html")
+print("Mapas choropleth guardados")
+
+# ── ANÁLISIS ADICIONALES ──────────────────────────────────────
+
+# Umbral de visibilidad: cuántas reseñas necesita un negocio
+umbral = df_biz.withColumn(
+    "rango_resenas",
+    F.when(F.col("review_count") < 5,    "1-4")
+     .when(F.col("review_count") < 10,   "5-9")
+     .when(F.col("review_count") < 25,   "10-24")
+     .when(F.col("review_count") < 50,   "25-49")
+     .when(F.col("review_count") < 100,  "50-99")
+     .when(F.col("review_count") < 250,  "100-249")
+     .when(F.col("review_count") < 500,  "250-499")
+     .otherwise("500+")
+).groupBy("rango_resenas").agg(
+    F.count("*").alias("total_negocios"),
+    F.sum("is_open").alias("abiertos")
+).withColumn(
+    "tasa_exito", F.round(F.col("abiertos") / F.col("total_negocios") * 100, 1)
+).orderBy("rango_resenas")
+umbral.show(truncate=False)
+
+# Evolución de reseñas buenas vs malas por año
+evol_df = df_rev.withColumn("year", F.year("review_date")) \
+    .filter(F.col("year").between(2005, 2022)) \
+    .groupBy("year").agg(
+        F.sum(F.when(F.col("tipo_resena") == "Buena", 1).otherwise(0)).alias("buenas"),
+        F.sum(F.when(F.col("tipo_resena") == "Mala",  1).otherwise(0)).alias("malas"),
+        F.count("*").alias("total")
+    ).withColumn(
+        "pct_buenas", F.round(F.col("buenas") / F.col("total") * 100, 1)
+    ).orderBy("year")
+evol_df.show(20)
+
+# ── PIPELINE V2 — INGENIERÍA DE CARACTERÍSTICAS ───────────────
+
+feat_resenas = df_rev.groupBy("business_id").agg(
+    F.count("*").alias("total_resenas_feat"),
+    F.sum(F.when(F.col("tipo_resena") == "Mala",  1).otherwise(0)).alias("n_malas"),
+    F.sum(F.when(F.col("tipo_resena") == "Buena", 1).otherwise(0)).alias("n_buenas"),
+    F.round(F.stddev("stars"), 3).alias("polarizacion")
+).withColumn(
+    "pct_resenas_malas",  F.round(F.col("n_malas")  / F.col("total_resenas_feat") * 100, 1)
+).withColumn(
+    "pct_resenas_buenas", F.round(F.col("n_buenas") / F.col("total_resenas_feat") * 100, 1)
+).select("business_id", "total_resenas_feat",
+         "pct_resenas_malas", "pct_resenas_buenas", "polarizacion")
+
+feat_velocidad = df_rev.withColumn("year", F.year("review_date")) \
+    .groupBy("business_id", "year").agg(F.count("*").alias("resenas_ese_anio")) \
+    .groupBy("business_id").agg(
+        F.max("resenas_ese_anio").alias("pico_resenas_anual"),
+        F.round(F.avg("resenas_ese_anio"), 1).alias("promedio_resenas_anual"),
+        F.count("year").alias("anios_activo")
+    )
+
+df_user_elite = df_user.withColumn(
+    "es_elite_user",
+    F.when(
+        F.col("elite").isNotNull() & (F.col("elite") != "None") & (F.col("elite") != ""), 1
+    ).otherwise(0)
+).select("user_id", "es_elite_user", "average_stars", "fans")
+
+feat_elite = df_rev.join(df_user_elite, on="user_id", how="left") \
+    .groupBy("business_id").agg(
+        F.round(F.avg("es_elite_user"), 3).alias("ratio_elite"),
+        F.round(F.avg("average_stars"), 3).alias("avg_stars_reviewers"),
+        F.round(F.avg("fans"), 1).alias("avg_fans_reviewers")
+    )
+
+feat_atributos = df_biz \
+    .withColumn("tiene_delivery",
+        F.when(F.col("delivery") == "True", 1).otherwise(0)) \
+    .withColumn("tiene_takeout",
+        F.when(F.col("takeout") == "True", 1).otherwise(0)) \
+    .withColumn("tiene_wifi",
+        F.when(F.col("wifi").isNotNull() &
+               (F.col("wifi") != "None") &
+               (F.col("wifi") != "False"), 1).otherwise(0)) \
+    .withColumn("price_range_num",
+        F.when(F.col("price_range").isNotNull() & (F.col("price_range") != "None"),
+               F.col("price_range").cast("float")).otherwise(None)) \
+    .select("business_id", "tiene_delivery", "tiene_takeout",
+            "tiene_wifi", "price_range_num")
+
+feat_lealtad = df_rev.groupBy("user_id", "business_id").agg(
+    F.count("*").alias("veces")
+).filter(F.col("veces") > 1) \
+ .groupBy("business_id").agg(
+    F.count("user_id").alias("clientes_leales"),
+    F.round(F.avg("veces"), 2).alias("avg_visitas_repetidas")
+)
+
+df_model_v2 = spark.read.parquet(PARQUET_OUT) \
+    .join(df_biz.select("business_id", "macro_category"), on="business_id", how="left") \
+    .join(feat_resenas,   on="business_id", how="left") \
+    .join(feat_lealtad,   on="business_id", how="left") \
+    .join(feat_velocidad, on="business_id", how="left") \
+    .join(feat_elite,     on="business_id", how="left") \
+    .join(feat_atributos, on="business_id", how="left") \
+    .filter(F.col("is_open").isNotNull()) \
+    .fillna({
+        "pct_resenas_malas": 50.0, "pct_resenas_buenas": 50.0, "polarizacion": 0.0,
+        "clientes_leales": 0, "avg_visitas_repetidas": 1.0,
+        "pico_resenas_anual": 0, "promedio_resenas_anual": 0.0, "anios_activo": 0,
+        "ratio_elite": 0.0, "avg_stars_reviewers": 3.5, "avg_fans_reviewers": 0.0,
+        "tiene_delivery": 0, "tiene_takeout": 0, "tiene_wifi": 0, "price_range_num": 2.0
+    })
+df_model_v2.cache()
+print(f"Dataset v2: {df_model_v2.count():,} registros")
+
+# ── MODELOS PREDICTIVOS ───────────────────────────────────────
+
+from pyspark.ml import Pipeline
+from pyspark.ml.feature import StringIndexer, VectorAssembler, Imputer
+from pyspark.ml.classification import (RandomForestClassifier,
+                                       LogisticRegression, GBTClassifier)
+from pyspark.ml.evaluation import (BinaryClassificationEvaluator,
+                                   MulticlassClassificationEvaluator)
+
+numeric_cols_v2 = [
+    "stars", "review_count", "total_checkins", "total_tips",
+    "total_useful", "avg_useful_per_review", "engagement_score",
+    "pct_resenas_malas", "pct_resenas_buenas", "polarizacion",
+    "clientes_leales", "avg_visitas_repetidas",
+    "pico_resenas_anual", "promedio_resenas_anual", "anios_activo",
+    "ratio_elite", "avg_stars_reviewers", "avg_fans_reviewers",
+    "tiene_delivery", "tiene_takeout", "tiene_wifi", "price_range_num"
+]
+
+state_idx2   = StringIndexer(inputCol="state",          outputCol="state_idx",
+                              handleInvalid="keep")
+macrocat_idx = StringIndexer(inputCol="macro_category", outputCol="macro_cat_idx",
+                              handleInvalid="keep")
+imputer_v2   = Imputer(inputCols=numeric_cols_v2, outputCols=numeric_cols_v2,
+                       strategy="median")
+assembler_v2 = VectorAssembler(
+    inputCols=numeric_cols_v2 + ["state_idx", "macro_cat_idx"],
+    outputCol="features", handleInvalid="skip")
+
+train_v2, test_v2 = df_model_v2.randomSplit([0.8, 0.2], seed=42)
+print(f"Train: {train_v2.count():,} | Test: {test_v2.count():,}")
+
+auc_eval = BinaryClassificationEvaluator(labelCol="is_open", metricName="areaUnderROC")
+acc_eval = MulticlassClassificationEvaluator(labelCol="is_open", metricName="accuracy")
+
+# Logistic Regression v2
+lr_v2 = LogisticRegression(labelCol="is_open", featuresCol="features", maxIter=20)
+pipeline_lr_v2 = Pipeline(stages=[state_idx2, macrocat_idx, imputer_v2, assembler_v2, lr_v2])
+print("Entrenando Logistic Regression v2...")
+model_lr_v2 = pipeline_lr_v2.fit(train_v2)
+pred_lr_v2  = model_lr_v2.transform(test_v2)
+auc_lr_v2   = auc_eval.evaluate(pred_lr_v2)
+acc_lr_v2   = acc_eval.evaluate(pred_lr_v2)
+print(f"LR v2  --> AUC: {auc_lr_v2:.4f} | Acc: {acc_lr_v2:.4f}")
+
+# Random Forest v2
+rf_v2 = RandomForestClassifier(
+    labelCol="is_open", featuresCol="features",
+    numTrees=50, maxDepth=8, maxBins=1500, seed=42)
+pipeline_rf_v2 = Pipeline(stages=[state_idx2, macrocat_idx, imputer_v2, assembler_v2, rf_v2])
+print("Entrenando Random Forest v2 (~3-5 min)...")
+model_rf_v2 = pipeline_rf_v2.fit(train_v2)
+pred_rf_v2  = model_rf_v2.transform(test_v2)
+auc_rf_v2   = auc_eval.evaluate(pred_rf_v2)
+acc_rf_v2   = acc_eval.evaluate(pred_rf_v2)
+print(f"RF v2  --> AUC: {auc_rf_v2:.4f} | Acc: {acc_rf_v2:.4f}")
+
+# Gradient Boosted Trees v2
+gbt_v2 = GBTClassifier(
+    labelCol="is_open", featuresCol="features",
+    maxIter=20, maxDepth=6, maxBins=1500, seed=42)
+pipeline_gbt_v2 = Pipeline(stages=[state_idx2, macrocat_idx, imputer_v2, assembler_v2, gbt_v2])
+print("Entrenando GBT v2 (~5-8 min)...")
+model_gbt_v2 = pipeline_gbt_v2.fit(train_v2)
+pred_gbt_v2  = model_gbt_v2.transform(test_v2)
+auc_gbt_v2   = auc_eval.evaluate(pred_gbt_v2)
+acc_gbt_v2   = acc_eval.evaluate(pred_gbt_v2)
+print(f"GBT v2 --> AUC: {auc_gbt_v2:.4f} | Acc: {acc_gbt_v2:.4f}")
+
+# Comparativa final
+print(f"\n{'Modelo':<30} {'AUC':>8} {'Accuracy':>10}")
+print("-" * 50)
+print(f"{'LR  v2 (23 features)':<30} {auc_lr_v2:.4f}   {acc_lr_v2:.4f}")
+print(f"{'RF  v2 (23 features)':<30} {auc_rf_v2:.4f}   {acc_rf_v2:.4f}")
+print(f"{'GBT v2 (23 features)':<30} {auc_gbt_v2:.4f}   {acc_gbt_v2:.4f}")
+
+# Feature importance (Random Forest v2)
+rf_stage_v2 = model_rf_v2.stages[-1]
+feat_names_v2 = numeric_cols_v2 + ["state", "macro_category"]
+importances_v2 = sorted(
+    zip(feat_names_v2, rf_stage_v2.featureImportances.toArray()),
+    key=lambda x: x[1], reverse=True
+)
+print("\nFeature Importance v2 (Random Forest):")
+for feat, imp in importances_v2:
+    print(f"  {feat:<30}: {imp:.4f}  {'=' * int(imp * 60)}")
+
+# Guardar mejor modelo
+best_model = model_gbt_v2 if auc_gbt_v2 >= auc_rf_v2 else model_rf_v2
+best_model.write().overwrite().save(MODEL_OUT)
+print(f"\nMejor modelo guardado en: {MODEL_OUT}")
+
+# ── APLICACIÓN STREAMLIT ──────────────────────────────────────
+
+!pip install streamlit pyngrok -q
+best_model.write().overwrite().save("/content/drive/MyDrive/Proyectos_DM/modelo_final")
+
+app_code = '''
+import streamlit as st
+import pandas as pd
+from pyspark.sql import SparkSession
+from pyspark.ml import PipelineModel
+from pyspark.sql.types import *
+from pyspark.sql import functions as F
+
+st.set_page_config(page_title="WillItThrive?", page_icon="restaurante", layout="wide")
+
+@st.cache_resource
+def load_spark_and_model():
+    spark = SparkSession.builder \
+        .appName("WillItThrive") \
+        .config("spark.driver.memory", "4g") \
+        .getOrCreate()
+    spark.sparkContext.setLogLevel("ERROR")
+    model = PipelineModel.load("/content/drive/MyDrive/Proyectos_DM/modelo_final")
+    return spark, model
+
+spark, model = load_spark_and_model()
+
+st.title("WillItThrive?")
+st.markdown("### Predice si un negocio estara **abierto o cerrado** en el futuro")
+st.sidebar.header("Ingresa los datos del negocio")
+
+nombre    = st.sidebar.text_input("Nombre del negocio", "Mi Restaurante")
+categoria = st.sidebar.selectbox("Macro-categoria", [
+    "Food & Restaurants", "Bars & Nightlife", "Health & Medical",
+    "Beauty & Spas", "Shopping & Retail", "Hotels & Travel", "Other"])
+estado = st.sidebar.selectbox("Estado", [
+    "AZ", "CA", "FL", "IL", "NV", "NY", "OH", "PA", "TN", "TX"])
+
+stars           = st.sidebar.slider("Rating promedio", 1.0, 5.0, 3.5, 0.5)
+review_count    = st.sidebar.number_input("Numero de resenas", 0, 5000, 50)
+pct_malas       = st.sidebar.slider("% Resenas malas", 0.0, 100.0, 30.0, 1.0)
+polarizacion    = st.sidebar.slider("Polarizacion", 0.0, 2.5, 0.8, 0.1)
+total_checkins  = st.sidebar.number_input("Total check-ins", 0, 10000, 50)
+total_tips      = st.sidebar.number_input("Total tips", 0, 1000, 10)
+total_useful    = st.sidebar.number_input("Votos utiles totales", 0, 10000, 100)
+clientes_leales = st.sidebar.number_input("Clientes que repiten", 0, 500, 5)
+anios_activo    = st.sidebar.slider("Anos activo en Yelp", 0, 15, 2)
+pico_anual      = st.sidebar.number_input("Pico resenas en un ano", 0, 1000, 20)
+tiene_delivery  = st.sidebar.checkbox("Tiene Delivery")
+tiene_takeout   = st.sidebar.checkbox("Tiene Takeout")
+tiene_wifi      = st.sidebar.checkbox("Tiene WiFi")
+price_range     = st.sidebar.select_slider("Rango de precio", [1, 2, 3, 4], 2)
+
+if st.sidebar.button("Predecir", use_container_width=True):
+    pct_buenas   = 100.0 - pct_malas
+    avg_useful   = round(total_useful / max(review_count, 1), 2)
+    engagement   = round((total_useful + total_checkins + total_tips) / max(review_count, 1), 2)
+    promedio_res = round(review_count / max(anios_activo, 1), 1)
+
+    schema = StructType([
+        StructField("business_id",            StringType(),  True),
+        StructField("stars",                  FloatType(),   True),
+        StructField("review_count",           IntegerType(), True),
+        StructField("total_checkins",         IntegerType(), True),
+        StructField("total_tips",             IntegerType(), True),
+        StructField("total_useful",           IntegerType(), True),
+        StructField("avg_useful_per_review",  FloatType(),   True),
+        StructField("engagement_score",       FloatType(),   True),
+        StructField("pct_resenas_malas",      FloatType(),   True),
+        StructField("pct_resenas_buenas",     FloatType(),   True),
+        StructField("polarizacion",           FloatType(),   True),
+        StructField("clientes_leales",        IntegerType(), True),
+        StructField("avg_visitas_repetidas",  FloatType(),   True),
+        StructField("pico_resenas_anual",     IntegerType(), True),
+        StructField("promedio_resenas_anual", FloatType(),   True),
+        StructField("anios_activo",           IntegerType(), True),
+        StructField("ratio_elite",            FloatType(),   True),
+        StructField("avg_stars_reviewers",    FloatType(),   True),
+        StructField("avg_fans_reviewers",     FloatType(),   True),
+        StructField("tiene_delivery",         IntegerType(), True),
+        StructField("tiene_takeout",          IntegerType(), True),
+        StructField("tiene_wifi",             IntegerType(), True),
+        StructField("price_range_num",        FloatType(),   True),
+        StructField("state",                  StringType(),  True),
+        StructField("macro_category",         StringType(),  True),
+    ])
+    row = [("input_001", float(stars), int(review_count), int(total_checkins),
+            int(total_tips), int(total_useful), float(avg_useful), float(engagement),
+            float(pct_malas), float(pct_buenas), float(polarizacion),
+            int(clientes_leales), 1.0, int(pico_anual), float(promedio_res),
+            int(anios_activo), 0.05, float(stars), 5.0,
+            int(tiene_delivery), int(tiene_takeout), int(tiene_wifi),
+            float(price_range), estado, categoria)]
+
+    df_input   = spark.createDataFrame(row, schema=schema)
+    pred       = model.transform(df_input)
+    result     = pred.select("prediction", "probability").collect()[0]
+    prediccion = int(result["prediction"])
+    prob_exito = round(float(result["probability"][1]) * 100, 1)
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        if prediccion == 1: st.success("ABIERTO")
+        else:               st.error("CERRADO")
+    with col2: st.metric("Probabilidad de exito",  f"{prob_exito}%")
+    with col3: st.metric("Probabilidad de cierre", f"{100 - prob_exito}%")
+    st.progress(int(prob_exito))
+'''
+
+with open("/content/app.py", "w") as f:
+    f.write(app_code)
+
+from pyngrok import ngrok
+import subprocess, time
+proc = subprocess.Popen(
+    ["streamlit", "run", "/content/app.py",
+     "--server.port=8501", "--server.headless=true"],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(5)
+ngrok.set_auth_token("3E6FWNs66zTk1lonkDs44SObC3F_86JAkipB1QyYyqRvdXEzS")
+public_url = ngrok.connect(8501)
+print(f"App corriendo en: {public_url}")

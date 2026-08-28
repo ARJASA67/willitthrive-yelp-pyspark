@@ -1,0 +1,62 @@
+# Datos (no se versionan: pesan demasiado o no son redistribuibles)
+data/
+datos/
+*.csv
+*.ndjson
+*.parquet
+*.json
+!package.json
+!futbol_mongodb_schema.js
+*.xlsx
+!datos_ejemplo/*.xlsx
+*.zip
+*.tar
+*.rar
+
+# Credenciales — NUNCA versionar
+.env
+.env.*
+*credentials*.json
+*service-account*.json
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+.venv/
+env/
+ENV/
+build/
+dist/
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Spark
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+
+# Bases de datos locales
+data/WiredTiger*
+mongod.lock
+*.wt
+*.bson
+*.dump
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WillItThrive? — Yelp Business Success Predictor</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome for icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50:  '#f0fdf4',
+              100: '#dcfce7',
+              400: '#4ade80',
+              500: '#22c55e',
+              600: '#16a34a',
+              700: '#15803d',
+            },
+            navy: {
+              700: '#1e3a5f',
+              800: '#172d4a',
+              900: '#0f1e33',
+              950: '#080f1a',
+            },
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+
+    /* Hero gradient */
+    .hero-gradient {
+      background: linear-gradient(135deg, #0f1e33 0%, #1e3a5f 40%, #164e2c 100%);
+    }
+
+    /* Subtle card hover lift */
+    .card-hover {
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 40px rgba(0,0,0,0.12);
+    }
+
+    /* Map button hover */
+    .map-btn {
+      transition: all 0.2s ease;
+    }
+    .map-btn:hover {
+      background-color: #16a34a;
+      color: #fff;
+      border-color: #16a34a;
+    }
+
+    /* Animated underline for nav links */
+    .nav-link::after {
+      content: '';
+      display: block;
+      width: 0;
+      height: 2px;
+      background: #22c55e;
+      transition: width 0.3s;
+    }
+    .nav-link:hover::after { width: 100%; }
+
+    /* Section fade-in (lightweight, no JS required) */
+    section { scroll-margin-top: 72px; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800 antialiased">
+
+<!-- ═══════════════════════════════════════════════
+     NAVBAR
+════════════════════════════════════════════════ -->
+<nav class="fixed top-0 left-0 right-0 z-50 bg-navy-950/90 backdrop-blur-md border-b border-white/10">
+  <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+    <!-- Logo -->
+    <div class="flex items-center gap-2">
+      <span class="text-brand-500 text-xl"><i class="fas fa-store-alt"></i></span>
+      <span class="text-white font-bold text-lg tracking-tight">WillItThrive?</span>
+    </div>
+    <!-- Links -->
+    <div class="hidden md:flex items-center gap-8 text-sm text-gray-300 font-medium">
+      <a href="#overview"  class="nav-link hover:text-white transition-colors">Proyecto</a>
+      <a href="#resultados" class="nav-link hover:text-white transition-colors">Resultados</a>
+      <a href="#graficas"  class="nav-link hover:text-white transition-colors">Gráficas</a>
+      <a href="#mapas"     class="nav-link hover:text-white transition-colors">Mapas</a>
+    </div>
+    <!-- CTA -->
+    <a
+      href="https://semantic-impotence-baking.ngrok-free.dev/"
+      
+      target="_blank"
+      class="hidden md:inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-5 py-2 rounded-full transition-colors shadow-lg shadow-brand-600/30"
+    >
+      <i class="fas fa-rocket text-xs"></i>
+      Abrir App
+    </a>
+  </div>
+</nav>
+
+
+<!-- ═══════════════════════════════════════════════
+     HERO
+════════════════════════════════════════════════ -->
+<section class="hero-gradient min-h-screen flex flex-col items-center justify-center px-6 text-center relative overflow-hidden pt-16">
+
+  <!-- Background decoration -->
+  <div class="absolute inset-0 opacity-10 pointer-events-none">
+    <div class="absolute top-20 left-10 w-72 h-72 bg-brand-500 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-20 right-10 w-96 h-96 bg-blue-600 rounded-full blur-3xl"></div>
+  </div>
+
+  <!-- Badge -->
+  <div class="relative mb-6 inline-flex items-center gap-2 bg-white/10 backdrop-blur text-brand-400 text-xs font-semibold px-4 py-1.5 rounded-full border border-brand-500/30 tracking-widest uppercase">
+    <span class="w-1.5 h-1.5 bg-brand-400 rounded-full animate-pulse"></span>
+    Proyecto · Datos Masivos · FES Acatlán · UNAM
+  </div>
+
+  <!-- Title -->
+  <h1 class="relative text-5xl md:text-7xl font-black text-white leading-tight tracking-tighter mb-4">
+    Will It<span class="text-brand-400">Thrive</span>?
+  </h1>
+
+  <!-- Subtitle -->
+  <p class="relative max-w-2xl text-gray-300 text-lg md:text-xl leading-relaxed mb-10">
+    Predicción del éxito o cierre de negocios en Yelp mediante
+    <strong class="text-white">PySpark 4.0</strong>, aprendizaje automático y un
+    dashboard geoespacial interactivo sobre <strong class="text-white">6.99 millones</strong> de reseñas.
+  </p>
+
+  <!-- CTAs -->
+  <div class="relative flex flex-col sm:flex-row gap-4 justify-center">
+    <a
+      href="https://semantic-impotence-baking.ngrok-free.dev/"
+      
+      target="_blank"
+      class="inline-flex items-center gap-3 bg-brand-600 hover:bg-brand-700 text-white font-bold text-base px-8 py-4 rounded-2xl shadow-xl shadow-brand-700/40 transition-all hover:scale-105"
+    >
+      <i class="fas fa-rocket"></i>
+      Abrir Aplicación de Predicción
+    </a>
+    <a
+      href="#resultados"
+      class="inline-flex items-center gap-3 bg-white/10 hover:bg-white/20 text-white font-semibold text-base px-8 py-4 rounded-2xl border border-white/20 backdrop-blur transition-all"
+    >
+      <i class="fas fa-chart-line"></i>
+      Ver Resultados
+    </a>
+  </div>
+
+  <!-- Scroll hint -->
+  <div class="relative mt-16 text-gray-500 text-sm flex flex-col items-center gap-2 animate-bounce">
+    <i class="fas fa-chevron-down"></i>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     MÉTRICAS CLAVE
+════════════════════════════════════════════════ -->
+<div class="bg-navy-900 py-10 px-6">
+  <div class="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
+
+    <div>
+      <div class="text-3xl md:text-4xl font-black text-brand-400">6.99M</div>
+      <div class="text-gray-400 text-sm mt-1">Reseñas procesadas</div>
+    </div>
+    <div>
+      <div class="text-3xl md:text-4xl font-black text-brand-400">23</div>
+      <div class="text-gray-400 text-sm mt-1">Features predictivas</div>
+    </div>
+    <div>
+      <div class="text-3xl md:text-4xl font-black text-brand-400">0.8225</div>
+      <div class="text-gray-400 text-sm mt-1">AUC-ROC (GBT)</div>
+    </div>
+    <div>
+      <div class="text-3xl md:text-4xl font-black text-brand-400">84.4%</div>
+      <div class="text-gray-400 text-sm mt-1">Accuracy (GBT)</div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════
+     OVERVIEW DEL PROYECTO
+════════════════════════════════════════════════ -->
+<section id="overview" class="py-24 px-6 bg-white">
+  <div class="max-w-6xl mx-auto">
+
+    <div class="text-center mb-16">
+      <p class="text-brand-600 font-semibold text-sm uppercase tracking-widest mb-3">Acerca del Proyecto</p>
+      <h2 class="text-4xl md:text-5xl font-black text-gray-900 leading-tight">Un enfoque de extremo a extremo</h2>
+      <p class="mt-4 text-gray-500 text-lg max-w-2xl mx-auto">
+        Desde los datos brutos hasta una aplicación web en producción, pasando por modelos de ML y dashboards geoespaciales.
+      </p>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-8">
+
+      <!-- Card 1: El Problema -->
+      <div class="card-hover bg-gray-50 rounded-3xl p-8 border border-gray-100">
+        <div class="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center text-red-500 text-2xl mb-6">
+          <i class="fas fa-store-slash"></i>
+        </div>
+        <h3 class="text-xl font-bold text-gray-900 mb-3">El Problema</h3>
+        <p class="text-gray-500 leading-relaxed">
+          Una fracción significativa de los negocios registrados en Yelp cierra en sus primeros años. Identificar los factores de riesgo de forma anticipada puede salvar inversiones y orientar mejores decisiones empresariales.
+        </p>
+      </div>
+
+      <!-- Card 2: La Solución -->
+      <div class="card-hover bg-gray-50 rounded-3xl p-8 border border-gray-100">
+        <div class="w-14 h-14 bg-brand-100 rounded-2xl flex items-center justify-center text-brand-600 text-2xl mb-6">
+          <i class="fas fa-brain"></i>
+        </div>
+        <h3 class="text-xl font-bold text-gray-900 mb-3">La Solución</h3>
+        <p class="text-gray-500 leading-relaxed">
+          Pipeline ETL completo en <strong class="text-gray-700">PySpark 4.0.2</strong> + tres clasificadores de ML (Regresión Logística, Random Forest, GBT). El mejor modelo, <strong class="text-gray-700">GBT</strong>, alcanza AUC-ROC de 0.8225 con 23 features cuidadosamente ingeniadas.
+        </p>
+      </div>
+
+      <!-- Card 3: La Herramienta -->
+      <div class="card-hover bg-gray-50 rounded-3xl p-8 border border-gray-100">
+        <div class="w-14 h-14 bg-blue-100 rounded-2xl flex items-center justify-center text-blue-600 text-2xl mb-6">
+          <i class="fas fa-map-location-dot"></i>
+        </div>
+        <h3 class="text-xl font-bold text-gray-900 mb-3">La Herramienta</h3>
+        <p class="text-gray-500 leading-relaxed">
+          Dashboard geoespacial con <strong class="text-gray-700">Folium / Leaflet</strong> (9 mapas interactivos) + aplicación web <strong class="text-gray-700">Streamlit</strong> que predice en tiempo real la viabilidad de cualquier negocio hipotético.
+        </p>
+      </div>
+
+    </div>
+
+    <!-- Tech stack badges -->
+    <div class="mt-14 flex flex-wrap justify-center gap-3">
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">PySpark 4.0.2</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Google Colab</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">MLlib</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Gradient Boosted Trees</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Random Forest</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Folium</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Streamlit</span>
+      <span class="bg-gray-100 text-gray-600 text-xs font-semibold px-4 py-2 rounded-full">Yelp Open Dataset</span>
+    </div>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     RESULTADOS DEL MODELO
+════════════════════════════════════════════════ -->
+<section id="resultados" class="py-24 px-6 bg-gray-50">
+  <div class="max-w-6xl mx-auto">
+
+    <div class="text-center mb-16">
+      <p class="text-brand-600 font-semibold text-sm uppercase tracking-widest mb-3">Modelos de ML</p>
+      <h2 class="text-4xl md:text-5xl font-black text-gray-900">Comparación de Modelos</h2>
+      <p class="mt-4 text-gray-500 text-lg max-w-xl mx-auto">
+        Todos entrenados bajo idénticas condiciones · Partición 80/20 · seed = 42
+      </p>
+    </div>
+
+    <!-- Model cards -->
+    <div class="grid md:grid-cols-3 gap-6 mb-16">
+
+      <!-- LR -->
+      <div class="card-hover bg-white rounded-3xl p-8 border border-gray-100 shadow-sm">
+        <div class="flex items-center justify-between mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Baseline</span>
+          <span class="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-gray-500"><i class="fas fa-chart-simple text-sm"></i></span>
+        </div>
+        <h3 class="text-lg font-bold text-gray-900 mb-1">Regresión Logística</h3>
+        <p class="text-gray-400 text-sm mb-6">Modelo lineal de referencia</p>
+        <div class="space-y-4">
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-gray-500">AUC-ROC</span><span class="font-bold">0.7654</span></div>
+            <div class="h-2 bg-gray-100 rounded-full"><div class="h-2 bg-gray-400 rounded-full" style="width:76.5%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-gray-500">Accuracy</span><span class="font-bold">82.40%</span></div>
+            <div class="h-2 bg-gray-100 rounded-full"><div class="h-2 bg-gray-400 rounded-full" style="width:82.4%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RF -->
+      <div class="card-hover bg-white rounded-3xl p-8 border border-gray-100 shadow-sm">
+        <div class="flex items-center justify-between mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-blue-400">Intermedio</span>
+          <span class="w-8 h-8 bg-blue-50 rounded-full flex items-center justify-center text-blue-500"><i class="fas fa-tree text-sm"></i></span>
+        </div>
+        <h3 class="text-lg font-bold text-gray-900 mb-1">Random Forest</h3>
+        <p class="text-gray-400 text-sm mb-6">100 árboles · maxDepth = 10</p>
+        <div class="space-y-4">
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-gray-500">AUC-ROC</span><span class="font-bold text-blue-600">0.7983</span></div>
+            <div class="h-2 bg-gray-100 rounded-full"><div class="h-2 bg-blue-400 rounded-full" style="width:79.8%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-gray-500">Accuracy</span><span class="font-bold text-blue-600">83.45%</span></div>
+            <div class="h-2 bg-gray-100 rounded-full"><div class="h-2 bg-blue-400 rounded-full" style="width:83.45%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GBT ★ -->
+      <div class="card-hover bg-gradient-to-br from-brand-700 to-navy-800 rounded-3xl p-8 border border-brand-600/30 shadow-xl shadow-brand-700/20 relative overflow-hidden">
+        <!-- Glow -->
+        <div class="absolute -top-6 -right-6 w-32 h-32 bg-brand-500/20 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="flex items-center justify-between mb-6">
+          <span class="text-xs font-bold uppercase tracking-widest text-brand-400">★ Mejor Modelo</span>
+          <span class="w-8 h-8 bg-brand-500/20 rounded-full flex items-center justify-center text-brand-400"><i class="fas fa-bolt text-sm"></i></span>
+        </div>
+        <h3 class="text-lg font-bold text-white mb-1">Gradient Boosted Trees</h3>
+        <p class="text-brand-300/70 text-sm mb-6">Ensamble secuencial · boosting</p>
+        <div class="space-y-4">
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-brand-300">AUC-ROC</span><span class="font-bold text-white">0.8225</span></div>
+            <div class="h-2 bg-white/10 rounded-full"><div class="h-2 bg-brand-400 rounded-full" style="width:82.25%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-sm mb-1"><span class="text-brand-300">Accuracy</span><span class="font-bold text-white">84.39%</span></div>
+            <div class="h-2 bg-white/10 rounded-full"><div class="h-2 bg-brand-400 rounded-full" style="width:84.39%"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     GALERÍA DE GRÁFICAS
+════════════════════════════════════════════════ -->
+<section id="graficas" class="py-24 px-6 bg-white">
+  <div class="max-w-6xl mx-auto">
+
+    <div class="text-center mb-16">
+      <p class="text-brand-600 font-semibold text-sm uppercase tracking-widest mb-3">Análisis Visual</p>
+      <h2 class="text-4xl md:text-5xl font-black text-gray-900">Gráficas del Proyecto</h2>
+      <p class="mt-4 text-gray-500 text-lg max-w-xl mx-auto">
+        Visualizaciones generadas en Python con Matplotlib sobre el dataset de Yelp.
+      </p>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-8">
+
+      <!-- Gráfica 1: Dashboard principal (6 paneles) -->
+      <div class="card-hover md:col-span-2 bg-gray-50 rounded-3xl border border-gray-100 overflow-hidden shadow-sm">
+        <img
+          src="dashboard_principal.png"
+          
+          alt="Dashboard principal — 6 análisis del dataset de Yelp"
+          class="w-full object-cover"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+        />
+        <!-- Placeholder visible si la imagen no existe -->
+        <div class="hidden h-64 items-center justify-center flex-col gap-2 text-gray-300">
+          <i class="fas fa-image text-4xl"></i>
+          <span class="text-sm font-medium">dashboard_principal.png</span>
+        </div>
+        <div class="p-6">
+          <h3 class="font-bold text-gray-900 text-lg">Dashboard Principal del Proyecto</h3>
+          <p class="text-gray-500 text-sm mt-1">Distribución global · Rating por estado · Tasa de éxito por ciudad · Evolución de reseñas · Distribución de ratings · Categorías con mayor fracaso</p>
+        </div>
+      </div>
+
+      <!-- Gráfica 2: Tasa de éxito por número de reseñas -->
+      <div class="card-hover bg-gray-50 rounded-3xl border border-gray-100 overflow-hidden shadow-sm">
+        <img
+          src="tasa_exito_resenas.png"
+          
+          alt="Tasa de éxito según número de reseñas"
+          class="w-full object-cover"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+        />
+        <div class="hidden h-52 items-center justify-center flex-col gap-2 text-gray-300">
+          <i class="fas fa-image text-4xl"></i>
+          <span class="text-sm font-medium">tasa_exito_resenas.png</span>
+        </div>
+        <div class="p-6">
+          <h3 class="font-bold text-gray-900">Tasa de Éxito vs. Volumen de Reseñas</h3>
+          <p class="text-gray-500 text-sm mt-1">Negocios con 500+ reseñas alcanzan hasta 91% de tasa de apertura — umbral del 70% resaltado.</p>
+        </div>
+      </div>
+
+      <!-- Gráfica 3: Evolución de reseñas buenas vs malas -->
+      <div class="card-hover bg-gray-50 rounded-3xl border border-gray-100 overflow-hidden shadow-sm">
+        <img
+          src="evolucion_resenas.png"
+          
+          alt="Evolución de reseñas buenas vs malas por año"
+          class="w-full object-cover"
+          onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+        />
+        <div class="hidden h-52 items-center justify-center flex-col gap-2 text-gray-300">
+          <i class="fas fa-image text-4xl"></i>
+          <span class="text-sm font-medium">evolucion_resenas.png</span>
+        </div>
+        <div class="p-6">
+          <h3 class="font-bold text-gray-900">Evolución de Reseñas Buenas vs. Malas</h3>
+          <p class="text-gray-500 text-sm mt-1">Área apilada 2005–2022. El pico de actividad se registra en 2018–2019, con caída notoria durante la pandemia (2020).</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     MAPAS INTERACTIVOS
+════════════════════════════════════════════════ -->
+<section id="mapas" class="py-24 px-6 bg-gray-50">
+  <div class="max-w-6xl mx-auto">
+
+    <div class="text-center mb-16">
+      <p class="text-brand-600 font-semibold text-sm uppercase tracking-widest mb-3">Dashboard Geoespacial</p>
+      <h2 class="text-4xl md:text-5xl font-black text-gray-900">Mapas Interactivos</h2>
+      <p class="mt-4 text-gray-500 text-lg max-w-xl mx-auto">
+        Generados con <strong>Folium / Leaflet.js</strong>. Haz clic en cada mapa para abrirlo en el navegador.
+      </p>
+    </div>
+
+    <!-- Por Ciudad -->
+    <div class="mb-12">
+      <h3 class="text-sm font-bold uppercase tracking-widest text-gray-400 mb-5">
+        <i class="fas fa-city mr-2 text-brand-500"></i>Análisis por Ciudad
+      </h3>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+        <a
+          href="mapa1_distribucion.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-brand-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-brand-600 text-xl transition-colors shrink-0">
+            <i class="fas fa-map-marked-alt"></i>
+          </span>
+          <div>
+            <div class="font-bold">Distribución de Negocios</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Heatmap por ciudad</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa2_tasa_exito.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-brand-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-brand-600 text-xl transition-colors shrink-0">
+            <i class="fas fa-circle-check"></i>
+          </span>
+          <div>
+            <div class="font-bold">Tasa de Éxito</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Por ciudad · círculos</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa3_resenas.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-brand-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-brand-600 text-xl transition-colors shrink-0">
+            <i class="fas fa-star-half-stroke"></i>
+          </span>
+          <div>
+            <div class="font-bold">Reseñas por Ciudad</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Buenas vs. malas</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+      </div>
+    </div>
+
+    <!-- Por Estado -->
+    <div class="mb-12">
+      <h3 class="text-sm font-bold uppercase tracking-widest text-gray-400 mb-5">
+        <i class="fas fa-map mr-2 text-blue-500"></i>Análisis por Estado
+      </h3>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+
+        <a
+          href="mapa4_distribucion_estado.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-layer-group"></i>
+          </span>
+          <div>
+            <div class="font-bold">Distribución por Estado</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Heatmap estatal</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa5_tasa_exito_estado.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-chart-pie"></i>
+          </span>
+          <div>
+            <div class="font-bold">Tasa de Éxito por Estado</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Choropleth estatal</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa6_resenas_estado.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-comment-dots"></i>
+          </span>
+          <div>
+            <div class="font-bold">Reseñas por Estado</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Distribución estatal</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa7_precio_estado.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-dollar-sign"></i>
+          </span>
+          <div>
+            <div class="font-bold">Precio por Estado</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Price range promedio</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa8_food_heatmap.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-utensils"></i>
+          </span>
+          <div>
+            <div class="font-bold">Food & Restaurants</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Heatmap de comida</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+        <a
+          href="mapa9_cerrados_estado.html"
+          
+          target="_blank"
+          class="map-btn group flex items-center gap-4 bg-white border-2 border-gray-200 rounded-2xl p-5 text-gray-700 font-semibold shadow-sm"
+        >
+          <span class="w-12 h-12 bg-blue-50 group-hover:bg-white/20 rounded-xl flex items-center justify-center text-blue-500 text-xl transition-colors shrink-0">
+            <i class="fas fa-store-slash"></i>
+          </span>
+          <div>
+            <div class="font-bold">Cerrados por Estado</div>
+            <div class="text-xs text-gray-400 font-normal mt-0.5">Negocios inactivos</div>
+          </div>
+          <i class="fas fa-external-link-alt ml-auto text-xs text-gray-300 group-hover:text-white"></i>
+        </a>
+
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     CTA — APP DE PREDICCIÓN
+════════════════════════════════════════════════ -->
+<section class="py-24 px-6 bg-gradient-to-br from-navy-900 to-brand-700 relative overflow-hidden">
+  <div class="absolute inset-0 opacity-10 pointer-events-none">
+    <div class="absolute top-0 left-1/4 w-96 h-96 bg-brand-400 rounded-full blur-3xl"></div>
+    <div class="absolute bottom-0 right-1/4 w-64 h-64 bg-blue-400 rounded-full blur-3xl"></div>
+  </div>
+  <div class="relative max-w-3xl mx-auto text-center">
+    <div class="w-16 h-16 bg-white/10 rounded-2xl flex items-center justify-center text-white text-3xl mx-auto mb-6">
+      <i class="fas fa-rocket"></i>
+    </div>
+    <h2 class="text-4xl md:text-5xl font-black text-white mb-4">¿Abrirá o cerrará tu negocio?</h2>
+    <p class="text-brand-200 text-lg mb-10 max-w-xl mx-auto leading-relaxed">
+      Ingresa las características de cualquier negocio hipotético y obtén en tiempo real la probabilidad de éxito predicha por el modelo GBT.
+    </p>
+    <a
+      href="#"
+      
+      target="_blank"
+      class="inline-flex items-center gap-3 bg-white text-navy-900 font-black text-lg px-10 py-5 rounded-2xl hover:scale-105 transition-transform shadow-2xl shadow-black/30"
+    >
+      <i class="fas fa-wand-magic-sparkles text-brand-600"></i>
+      Probar la App de Predicción
+    </a>
+  </div>
+</section>
+
+
+<!-- ═══════════════════════════════════════════════
+     FOOTER
+════════════════════════════════════════════════ -->
+<footer class="bg-navy-950 py-12 px-6 text-center">
+  <div class="max-w-4xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-4">
+      <span class="text-brand-500 text-lg"><i class="fas fa-store-alt"></i></span>
+      <span class="text-white font-bold text-lg">WillItThrive?</span>
+    </div>
+    <p class="text-gray-400 text-sm mb-2">
+      Proyecto de Ciencia de Datos · Datos Masivos · 6.° Semestre
+    </p>
+    <p class="text-gray-500 text-sm mb-6">
+      Arturo Jaramillo Salmerón &nbsp;·&nbsp; Facultad de Estudios Superiores Acatlán, UNAM &nbsp;·&nbsp; Mayo 2026
+    </p>
+    <div class="flex justify-center gap-6 text-gray-600 text-xs">
+      <span>Dataset: Yelp Open Dataset</span>
+      <span>·</span>
+      <span>Engine: PySpark 4.0.2</span>
+      <span>·</span>
+      <span>Best Model: GBT · AUC 0.8225</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
