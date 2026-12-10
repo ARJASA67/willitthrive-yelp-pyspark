@@ -44,7 +44,7 @@ drive.mount("/content/drive")
 
 
 # Este notebook está diseñado para Google Colab.
-# Sube los 5 JSON del Yelp Open Dataset a MyDrive/Proyectos_DM/ y ejecuta de arriba a abajo.
+# Sube los 5 JSON del Yelp Open Dataset a MyDrive/yelp_dataset/ y ejecuta de arriba a abajo.
 # Los mapas y el dashboard se guardan en /content/ (descárgalos al terminar).
 BASE      = "/content/drive/MyDrive/yelp_dataset/"
 BIZ_PATH  = BASE + "yelp_academic_dataset_business.json"

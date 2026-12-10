@@ -82,17 +82,19 @@ Nueve mapas coropléticos generados con Folium:
 
 | Archivo | Contenido |
 |---|---|
-| `mapa1_distribucion.html` | Distribución geográfica de negocios |
-| `mapa2_tasa_exito.html` | Tasa de supervivencia por zona |
-| `mapa3_resenas.html` | Densidad de reseñas |
-| `mapa4_distribucion_estado.html` | Agregado por estado |
-| `mapa5_tasa_exito_estado.html` | Tasa de supervivencia por estado |
-| `mapa6_resenas_estado.html` | Reseñas por estado |
-| `mapa7_precio_estado.html` | Rango de precios por estado |
-| `mapa8_food_heatmap.html` | Mapa de calor de restaurantes |
-| `mapa9_cerrados_estado.html` | Concentración de cierres |
+| [`mapa1_distribucion.html`](mapas/mapa1_distribucion.html) | Distribución geográfica de negocios |
+| [`mapa2_tasa_exito.html`](mapas/mapa2_tasa_exito.html) | Tasa de supervivencia por zona |
+| [`mapa3_resenas.html`](mapas/mapa3_resenas.html) | Densidad de reseñas |
+| [`mapa4_distribucion_estado.html`](mapas/mapa4_distribucion_estado.html) | Agregado por estado |
+| [`mapa5_tasa_exito_estado.html`](mapas/mapa5_tasa_exito_estado.html) | Tasa de supervivencia por estado |
+| [`mapa6_resenas_estado.html`](mapas/mapa6_resenas_estado.html) | Reseñas por estado |
+| [`mapa7_precio_estado.html`](mapas/mapa7_precio_estado.html) | Rango de precios por estado |
+| [`mapa8_food_heatmap.html`](mapas/mapa8_food_heatmap.html) | Mapa de calor de restaurantes |
+| [`mapa9_cerrados_estado.html`](mapas/mapa9_cerrados_estado.html) | Concentración de cierres |
 
-Más un dashboard exploratorio (`dashboard_principal.png`) y gráficas de evolución temporal.
+Más un dashboard exploratorio y gráficas de evolución temporal en `figuras/`.
+
+![Dashboard exploratorio](figuras/dashboard_principal.png)
 
 ---
 
@@ -107,22 +109,22 @@ pip install -r requirements.txt
 jupyter notebook willitthrive_pyspark.ipynb
 ```
 
-**Nota sobre rutas**: el notebook se ejecutó originalmente en Google Colab y contiene rutas
-absolutas del tipo `/content/drive/MyDrive/Proyectos_DM/`. Ajústalas a tu entorno local antes de
-correrlo, o ejecútalo en Colab directamente.
+**Nota sobre rutas**: el notebook está pensado para Google Colab y lee los JSON de `/content/drive/MyDrive/yelp_dataset/`. Si lo corres en tu computadora, cambia la variable `BASE` de la celda de rutas por `data/`.
 
 ---
 
 ## Estructura
 
 ```
-├── willitthrive_pyspark.ipynb    # Notebook principal (69 celdas)
-├── yelp_pyspark.py               # Script de producción
-├── app.py                        # App Streamlit para predicción interactiva
+├── willitthrive_pyspark.ipynb    # Notebook principal (Google Colab)
+├── yelp_pyspark.py               # El mismo análisis como script
+├── app.py                        # App de Streamlit para consultar el modelo (usa modelo_final/)
+├── requirements.txt
 ├── informe/
-│   ├── articulo_academico.pdf    # Reporte formal del proyecto
-│   └── reporte_cientifico.docx
-├── mapas/                        # 9 mapas Folium (HTML)
+│   ├── articulo_academico.pdf    # Artículo del proyecto
+│   ├── reporte_cientifico.docx
+│   └── presentacion_web.html     # Página de presentación
+├── mapas/                        # 9 mapas de Folium (HTML)
 └── figuras/                      # Dashboard y gráficas
 ```
 
